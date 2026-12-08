@@ -41,6 +41,7 @@ def monitor_appointment_message(plugin_event, message, uid, groupid):
     record_filename = core._monitor_record_filename(playname)
     arc_filename = core._monitor_arc_filename(playname)
     excluded_time, minimum_words = core._monitor_arc_settings(playname)
+    arc_enabled = core._monitor_arc_enabled(playname)
 
     with core.monitor_lock:
         states = core.getData("engagement", "msg_appoint.json")
@@ -86,40 +87,43 @@ def monitor_appointment_message(plugin_event, message, uid, groupid):
             }
         )
 
-        stats = core.getData(namespace, arc_filename)
-        if appointment.get("playtype") != "微信":
-            user_stats = stats.setdefault(
-                str(uid),
-                {
-                    "name": user_name,
-                    "total_minutes": 0,
-                    "response_count": 0,
-                    "rounds": 0,
-                    "word_count": 0,
-                },
-            )
-            user_stats["name"] = user_name
-            user_stats["word_count"] = (
-                int(user_stats.get("word_count", 0)) + text_length
-            )
-            if changed_round:
-                user_stats["rounds"] = int(user_stats.get("rounds", 0)) + 1
-                if previous_uid and arc_minutes > 0:
-                    user_stats["total_minutes"] = (
-                        int(user_stats.get("total_minutes", 0)) + arc_minutes
-                    )
-                    user_stats["response_count"] = (
-                        int(user_stats.get("response_count", 0)) + 1
-                    )
-            count = int(user_stats.get("response_count", 0))
-            user_stats["average_minutes"] = (
-                round(int(user_stats.get("total_minutes", 0)) / count, 2) if count else 0
-            )
+        if arc_enabled:
+            stats = core.getData(namespace, arc_filename)
+            if appointment.get("playtype") != "微信":
+                user_stats = stats.setdefault(
+                    str(uid),
+                    {
+                        "name": user_name,
+                        "total_minutes": 0,
+                        "response_count": 0,
+                        "rounds": 0,
+                        "word_count": 0,
+                    },
+                )
+                user_stats["name"] = user_name
+                user_stats["word_count"] = (
+                    int(user_stats.get("word_count", 0)) + text_length
+                )
+                if changed_round:
+                    user_stats["rounds"] = int(user_stats.get("rounds", 0)) + 1
+                    if previous_uid and arc_minutes > 0:
+                        user_stats["total_minutes"] = (
+                            int(user_stats.get("total_minutes", 0)) + arc_minutes
+                        )
+                        user_stats["response_count"] = (
+                            int(user_stats.get("response_count", 0)) + 1
+                        )
+                count = int(user_stats.get("response_count", 0))
+                user_stats["average_minutes"] = (
+                    round(int(user_stats.get("total_minutes", 0)) / count, 2)
+                    if count
+                    else 0
+                )
+            core.setData(namespace, arc_filename, stats)
 
         states[str(groupid)] = state
         appointments[str(code)] = record_entry
         core.setData(namespace, record_filename, record_data)
-        core.setData(namespace, arc_filename, stats)
         core.setData("engagement", "msg_appoint.json", states)
         core._monitor_ensure_record_index(code, appointment)
     return True
@@ -145,6 +149,7 @@ def handle_recalled_message(plugin_event):
     namespace = core._monitor_record_namespace(playname)
     record_filename = core._monitor_record_filename(playname)
     arc_filename = core._monitor_arc_filename(playname)
+    arc_enabled = core._monitor_arc_enabled(playname)
     excluded_time, minimum_words = core._monitor_arc_settings(playname)
 
     with core.monitor_lock:
@@ -277,7 +282,8 @@ def handle_recalled_message(plugin_event):
         states[group_id] = state
 
         core.setData(namespace, record_filename, record_data)
-        core.setData(namespace, arc_filename, stats)
+        if arc_enabled:
+            core.setData(namespace, arc_filename, stats)
         core.setData("engagement", "msg_appoint.json", states)
     return True
 
@@ -359,6 +365,9 @@ def _monitor_query_arc(plugin_event, playname, uid):
     privategroup = core.getData("groupcollection", "privategroup.json")
     if playname not in privategroup or str(uid) not in privategroup[playname]:
         plugin_event.reply(f"你没有恋综「{playname}」的嘉宾或NPC资料。")
+        return
+    if not core._monitor_arc_enabled(playname):
+        plugin_event.reply(f"恋综「{playname}」的弧长记录已关闭。")
         return
     stats = core.getData(
         core._monitor_record_namespace(playname),

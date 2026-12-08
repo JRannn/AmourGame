@@ -35,7 +35,7 @@ amourlock = threading.Lock()
 monitor_lock = threading.Lock()
 plugin_events_cache = []
 schedule_started = False
-CURRENT_VERSION = "V2.3.2"
+CURRENT_VERSION = "V2.3.3"
 UPDATE_COMMAND = "更新恋综插件"
 GITHUB_REPO = "JRannn/AmourGame"
 UPDATE_SYNC_LOCK = threading.Lock()
@@ -1728,7 +1728,10 @@ def reply(plugin_event, Proc, is_group):
                     reply_msg += f"公告群号：{data.get('notice_group', '未设置')}\n"
                     reply_msg += f"戏群群号：{data.get('play_group', '未设置')}\n"
                     reply_msg += f"发信时间：{send_time}\n"
-                    reply_msg += f"记录弧长：{arc_time} {arc_words}\n"
+                    if _monitor_arc_enabled(playname):
+                        reply_msg += f"记录弧长：{arc_time} {arc_words}\n"
+                    else:
+                        reply_msg += "记录弧长：0（已关闭）\n"
                     reply_msg += f"备用调用：{data.get('play_method', '未设置')}\n\n"
                     if "supplements" in data and data["supplements"]:
                         reply_msg += "补戏信息：\n"
@@ -1743,7 +1746,7 @@ def reply(plugin_event, Proc, is_group):
             except:
                 pass
             plugin_event.reply(
-                "仅骰主权限可注册恋综，复制并按说明填写以下格式发送至当前窗口，当前群注册为后台群。\n拉关系线不在时间范围内。\n\n当前群被绑定注册后，发送“恋综@骰子”可显示恋综详情。\n\n2:00-10:00为本恋综不计入弧长的休息时间，50为单回合计入弧长的最少字数。\n\n备用群调用方式一旦确定，不可更改，除非注销恋综（即删除所有数据）。在不确定的时候可以先填写「不使用」，后期再确定具体调用方式。\n\n"
+                "仅骰主权限可注册恋综，复制并按说明填写以下格式发送至当前窗口，当前群注册为后台群。\n拉关系线不在时间范围内。\n\n当前群被绑定注册后，发送“恋综@骰子”可显示恋综详情。\n\n2:00-10:00为本恋综不计入弧长的休息时间，50为单回合计入弧长的最少字数；填 0 则不记录弧长。\n\n备用群调用方式一旦确定，不可更改，除非注销恋综（即删除所有数据）。在不确定的时候可以先填写「不使用」，后期再确定具体调用方式。\n\n"
                 "恋综名称：\n"
                 "开始时间：20260101\n"
                 "结束时间：20260110\n"
@@ -1810,7 +1813,7 @@ def reply(plugin_event, Proc, is_group):
             error_messages.append("记录弧长设置未找到")
         elif not arc_setting:
             error_messages.append(
-                "记录弧长格式应为：2:00-10:00 50（时段在前，最低字数在后）"
+                "记录弧长格式应为：2:00-10:00 50（时段在前，最低字数在后），或填 0 关闭记录"
             )
         if not backup_match:
             error_messages.append("备用群调用方式未找到")
@@ -1848,7 +1851,7 @@ def reply(plugin_event, Proc, is_group):
             error_msg += "\n请重新发送正确格式："
             plugin_event.reply(
                 error_msg
-                + "\n\n恋综名称：\n开始时间：20260101\n结束时间：20260110\n公告群号：\n戏群群号：\n发信时间：hh:mm\n记录弧长：2:00-10:00 50\n备用调用：群号/二维码/不使用"
+                + "\n\n恋综名称：\n开始时间：20260101\n结束时间：20260110\n公告群号：\n戏群群号：\n发信时间：hh:mm\n记录弧长：2:00-10:00 50（填 0 关闭）\n备用调用：群号/二维码/不使用"
             )
             return
         playname = playname_match.group(1).strip()
@@ -1926,7 +1929,10 @@ def reply(plugin_event, Proc, is_group):
         reply_msg += f"公告群号：{effective_notice_group if effective_notice_group else '未设置'}\n"
         reply_msg += f"戏群群号：{effective_play_group if effective_play_group else '未设置'}\n"
         reply_msg += f"发信时间：{send_time}\n"
-        reply_msg += f"记录弧长：{arc_time} {arc_words}\n"
+        if _monitor_arc_enabled(playname):
+            reply_msg += f"记录弧长：{arc_time} {arc_words}\n"
+        else:
+            reply_msg += "记录弧长：0（已关闭）\n"
         reply_msg += f"备用调用：{play_method}\n\n"
         if date_changed:
             reply_msg += "检测到日程起止日期已修改，已清空原补戏记录。\n\n"
@@ -2614,7 +2620,6 @@ def reply(plugin_event, Proc, is_group):
     elif (
         message.strip().startswith("删除心动信")
         or re.match(r"^(.+?)\s*限制心动信", message)
-        or re.search(r"致\s*.+?\s*心动信", message)
         or re.search(r"心动信\s+.+?\s*致", message)
     ):
         if message.strip().startswith("删除心动信"):
@@ -2891,10 +2896,7 @@ def reply(plugin_event, Proc, is_group):
                 else:
                     plugin_event.reply("未找到有效的限额设置信息，请检查格式！")
                 return
-        if not (
-            re.search(r"致\s*.+?\s*心动信", message)
-            or re.search(r"心动信\s+.+?\s*致", message)
-        ):
+        if not re.search(r"心动信\s+.+?\s*致", message):
             return
         letters = getData("sendmessage", "letters.json")
         if re.search(r"\[(OP|CQ):image,.+\]", message):
@@ -2905,7 +2907,7 @@ def reply(plugin_event, Proc, is_group):
         from datetime import datetime
 
         match1 = re.match(
-            r"(.+?)\s+心动信\s+(.+?)\s*致\s*(.+?)\s*内容：\s*([\s\S]+?)\s*署名：\s*([\s\S]+)",
+            r"(.+?)\s+心动信\s+(.+?)\s+致\s+(.+?)\s*内容：\s*([\s\S]+?)\s*署名：\s*([\s\S]+)",
             message,
         )
         if match1:
@@ -2946,26 +2948,18 @@ def reply(plugin_event, Proc, is_group):
                 )
                 return
             privategroup = getData("groupcollection", "privategroup.json")
-            if not re.match(r"^\d+$", recver):
-                if playname in privategroup:
-                    found = False
-                    for guest_uid, guest_info in privategroup[playname].items():
-                        if guest_info.get("嘉宾姓名") == recver:
-                            recver = guest_uid
-                            found = True
-                            break
-                        if guest_info.get("NPC姓名") == recver:
-                            recver = guest_uid
-                            found = True
-                            break
-                    if not found:
-                        plugin_event.reply(
-                            "本场恋综已录入信息中未找到该嘉宾/NPC姓名，请检查填写信息或改为填写收件人qq噢！"
-                        )
-                        return
-            if not re.match(r"^\d+$", recver):
+            found = False
+            if playname in privategroup:
+                for guest_uid, guest_info in privategroup[playname].items():
+                    if guest_info.get("嘉宾姓名") == recver or guest_info.get(
+                        "NPC姓名"
+                    ) == recver:
+                        recver = guest_uid
+                        found = True
+                        break
+            if not found and not re.match(r"^\d+$", recver):
                 plugin_event.reply(
-                    "本场恋综已录入信息中未找到该嘉宾姓名，请检查填写信息或改为填写收件人qq噢！"
+                    "本场恋综已录入信息中未找到该嘉宾/NPC姓名，请检查填写信息或改为填写收件人qq噢！"
                 )
                 return
             lettertime = getData("groupcollection", "lettertime.json")
@@ -3205,8 +3199,7 @@ def reply(plugin_event, Proc, is_group):
         return
 
     elif (
-        re.search(r"致\s*.+?\s*礼物", message)
-        or re.search(r"礼物\s+.+?\s*致", message)
+        re.search(r"礼物\s+.+?\s*致", message)
         or re.match(r"^(.+?)\s*限制礼物\s*(-?\d+)$", message)
         or re.match(
             r"^(.+?)\s*礼物\s*掉落至(戏群|嘉宾群)，概率\s*([01]\.?\d*|0?\.\d+)$",
@@ -3308,10 +3301,7 @@ def reply(plugin_event, Proc, is_group):
                 f"已开启恋综「{playname}」的礼物掉落功能，概率为{probability_display}，掉落到{drop_target}。"
             )
             return
-        if not (
-            re.search(r"致\s*.+?\s*礼物", message)
-            or re.search(r"礼物\s+.+?\s*致", message)
-        ):
+        if not re.search(r"礼物\s+.+?\s*致", message):
             return
         gifts = getData("sendmessage", "gifts.json")
         if re.search(r"\[(OP|CQ):image,.+\]", message):
@@ -3322,7 +3312,7 @@ def reply(plugin_event, Proc, is_group):
         from datetime import datetime
 
         match1 = re.match(
-            r"(.+?)\s+礼物\s+(.+?)\s*致\s*(.+?)\s*内容：\s*([\s\S]+?)\s*署名：\s*([\s\S]+)",
+            r"(.+?)\s+礼物\s+(.+?)\s+致\s+(.+?)\s*内容：\s*([\s\S]+?)\s*署名：\s*([\s\S]+)",
             message,
         )
         if match1:
@@ -3355,24 +3345,16 @@ def reply(plugin_event, Proc, is_group):
             sender = str(uid)
             recver = match1.group(3).strip()
             privategroup = getData("groupcollection", "privategroup.json")
-            if not re.match(r"^\d+$", recver):
-                if playname in privategroup:
-                    found = False
-                    for guest_uid, guest_info in privategroup[playname].items():
-                        if guest_info.get("嘉宾姓名") == recver:
-                            recver = guest_uid
-                            found = True
-                            break
-                        if guest_info.get("NPC姓名") == recver:
-                            recver = guest_uid
-                            found = True
-                            break
-                    if not found:
-                        plugin_event.reply(
-                            "本场恋综已录入信息中未找到该嘉宾/NPC姓名，请检查填写信息或改为填写收件人qq噢！"
-                        )
-                        return
-            if not re.match(r"^\d+$", recver):
+            found = False
+            if playname in privategroup:
+                for guest_uid, guest_info in privategroup[playname].items():
+                    if guest_info.get("嘉宾姓名") == recver or guest_info.get(
+                        "NPC姓名"
+                    ) == recver:
+                        recver = guest_uid
+                        found = True
+                        break
+            if not found and not re.match(r"^\d+$", recver):
                 plugin_event.reply(
                     "本场恋综已录入信息中未找到该嘉宾/NPC姓名，请检查填写信息或改为填写收件人qq噢！"
                 )
@@ -3498,8 +3480,7 @@ def reply(plugin_event, Proc, is_group):
         elif not "小纸条" in message and not "短信" in message:
             return
     elif (
-        re.search(r"致\s*.+?\s*小纸条", message)
-        or re.search(r"小纸条\s+.+?\s*致", message)
+        re.search(r"小纸条\s+.+?\s*致", message)
         or re.match(r"^(.+?)\s*限制小纸条\s*(-?\d+)$", message)
         or re.match(
             r"^(.+?)\s*小纸条\s*掉落至(戏群|嘉宾群)，概率\s*([01]\.?\d*|0?\.\d+)$",
@@ -3601,10 +3582,7 @@ def reply(plugin_event, Proc, is_group):
                 f"已开启恋综「{playname}」的小纸条掉落功能，概率为{probability_display}，掉落到{drop_target}。"
             )
             return
-        if not (
-            re.search(r"致\s*.+?\s*小纸条", message)
-            or re.search(r"小纸条\s+.+?\s*致", message)
-        ):
+        if not re.search(r"小纸条\s+.+?\s*致", message):
             return
         notes = getData("sendmessage", "notes.json")
         if re.search(r"\[(OP|CQ):image,.+\]", message):
@@ -3615,7 +3593,7 @@ def reply(plugin_event, Proc, is_group):
         from datetime import datetime
 
         match1 = re.match(
-            r"(.+?)\s+小纸条\s+(.+?)\s*致\s*(.+?)\s*内容：\s*([\s\S]+?)\s*署名：\s*([\s\S]+)",
+            r"(.+?)\s+小纸条\s+(.+?)\s+致\s+(.+?)\s*内容：\s*([\s\S]+?)\s*署名：\s*([\s\S]+)",
             message,
         )
         if match1:
@@ -3648,24 +3626,16 @@ def reply(plugin_event, Proc, is_group):
             sender = str(uid)
             recver = match1.group(3).strip()
             privategroup = getData("groupcollection", "privategroup.json")
-            if not re.match(r"^\d+$", recver):
-                if playname in privategroup:
-                    found = False
-                    for guest_uid, guest_info in privategroup[playname].items():
-                        if guest_info.get("嘉宾姓名") == recver:
-                            recver = guest_uid
-                            found = True
-                            break
-                        if guest_info.get("NPC姓名") == recver:
-                            recver = guest_uid
-                            found = True
-                            break
-                    if not found:
-                        plugin_event.reply(
-                            "本场恋综已录入信息中未找到该嘉宾/NPC姓名，请检查填写信息或改为填写收件人qq噢！"
-                        )
-                        return
-            if not re.match(r"^\d+$", recver):
+            found = False
+            if playname in privategroup:
+                for guest_uid, guest_info in privategroup[playname].items():
+                    if guest_info.get("嘉宾姓名") == recver or guest_info.get(
+                        "NPC姓名"
+                    ) == recver:
+                        recver = guest_uid
+                        found = True
+                        break
+            if not found and not re.match(r"^\d+$", recver):
                 plugin_event.reply(
                     "本场恋综已录入信息中未找到该嘉宾/NPC姓名，请检查填写信息或改为填写收件人qq噢！"
                 )
@@ -3797,8 +3767,7 @@ def reply(plugin_event, Proc, is_group):
         elif not "短信" in message:
             return
     elif (
-        re.search(r"致\s*.+?\s*短信", message)
-        or re.search(r"短信\s+.+?\s*致", message)
+        re.search(r"短信\s+.+?\s*致", message)
         or re.match(r"^(.+?)\s*限制短信\s*(-?\d+)$", message)
         or re.match(
             r"^(.+?)\s*短信\s*掉落至(戏群|嘉宾群)，概率\s*([01]\.?\d*|0?\.\d+)$",
@@ -3900,10 +3869,7 @@ def reply(plugin_event, Proc, is_group):
                 f"已开启恋综「{playname}」的短信掉落功能，概率为{probability_display}，掉落到{drop_target}。"
             )
             return
-        if not (
-            re.search(r"致\s*.+?\s*短信", message)
-            or re.search(r"短信\s+.+?\s*致", message)
-        ):
+        if not re.search(r"短信\s+.+?\s*致", message):
             return
         sms = getData("sendmessage", "sms.json")
         if re.search(r"\[(OP|CQ):image,.+\]", message):
@@ -3914,7 +3880,7 @@ def reply(plugin_event, Proc, is_group):
         from datetime import datetime
 
         match1 = re.match(
-            r"(.+?)\s+短信\s+(.+?)\s*致\s*(.+?)\s*内容：\s*([\s\S]+?)\s*署名：\s*([\s\S]+)",
+            r"(.+?)\s+短信\s+(.+?)\s+致\s+(.+?)\s*内容：\s*([\s\S]+?)\s*署名：\s*([\s\S]+)",
             message,
         )
         if match1:
@@ -3947,24 +3913,16 @@ def reply(plugin_event, Proc, is_group):
             sender = str(uid)
             recver = match1.group(3).strip()
             privategroup = getData("groupcollection", "privategroup.json")
-            if not re.match(r"^\d+$", recver):
-                if playname in privategroup:
-                    found = False
-                    for guest_uid, guest_info in privategroup[playname].items():
-                        if guest_info.get("嘉宾姓名") == recver:
-                            recver = guest_uid
-                            found = True
-                            break
-                        if guest_info.get("NPC姓名") == recver:
-                            recver = guest_uid
-                            found = True
-                            break
-                    if not found:
-                        plugin_event.reply(
-                            "本场恋综已录入信息中未找到该嘉宾/NPC姓名，请检查填写信息或改为填写收件人qq噢！"
-                        )
-                        return
-            if not re.match(r"^\d+$", recver):
+            found = False
+            if playname in privategroup:
+                for guest_uid, guest_info in privategroup[playname].items():
+                    if guest_info.get("嘉宾姓名") == recver or guest_info.get(
+                        "NPC姓名"
+                    ) == recver:
+                        recver = guest_uid
+                        found = True
+                        break
+            if not found and not re.match(r"^\d+$", recver):
                 plugin_event.reply(
                     "本场恋综已录入信息中未找到该嘉宾/NPC姓名，请检查填写信息或改为填写收件人qq噢！"
                 )
@@ -7982,7 +7940,7 @@ def reply(plugin_event, Proc, is_group):
             plugin_event.reply("消息中没有检测到图片噢！")
             return
         match1 = re.match(
-            r"(.+?)\s+送图\s+(.+?)\s*致\s*(.+?)\s*内容：\s*([\s\S]+?)\s*署名：\s*([\s\S]+)",
+            r"(.+?)\s+送图\s+(.+?)\s+致\s+(.+?)\s*内容：\s*([\s\S]+?)\s*署名：\s*([\s\S]+)",
             message,
         )
         if match1:
@@ -8005,26 +7963,18 @@ def reply(plugin_event, Proc, is_group):
             sender = str(uid)
             recver = match1.group(3).strip()
             privategroup = getData("groupcollection", "privategroup.json")
-            if not re.match(r"^\d+$", recver):
-                if playname in privategroup:
-                    found = False
-                    for guest_uid, guest_info in privategroup[playname].items():
-                        if guest_info.get("嘉宾姓名") == recver:
-                            recver = guest_uid
-                            found = True
-                            break
-                        if guest_info.get("NPC姓名") == recver:
-                            recver = guest_uid
-                            found = True
-                            break
-                    if not found:
-                        plugin_event.reply(
-                            "本场恋综已录入信息中未找到该嘉宾/NPC姓名，请检查填写信息或改为填写收件人qq噢！"
-                        )
-                        return
-            if not re.match(r"^\d+$", recver):
+            found = False
+            if playname in privategroup:
+                for guest_uid, guest_info in privategroup[playname].items():
+                    if guest_info.get("嘉宾姓名") == recver or guest_info.get(
+                        "NPC姓名"
+                    ) == recver:
+                        recver = guest_uid
+                        found = True
+                        break
+            if not found and not re.match(r"^\d+$", recver):
                 plugin_event.reply(
-                    "本场恋综已录入信息中未找到该嘉宾姓名，请检查填写信息或改为填写收件人qq噢！"
+                    "本场恋综已录入信息中未找到该嘉宾/NPC姓名，请检查填写信息或改为填写收件人qq噢！"
                 )
                 return
             content = match1.group(4).strip()
@@ -10285,9 +10235,12 @@ def _monitor_arc_filename(playname):
 
 
 def _monitor_parse_arc_setting(value):
+    text = str(value).strip()
+    if text == "0":
+        return "0", 0
     match = re.fullmatch(
         r"(\d{1,2}):(\d{2})-(\d{1,2}):(\d{2})\s+(\d+)",
-        str(value).strip(),
+        text,
     )
     if not match:
         return None
@@ -10319,6 +10272,14 @@ def _monitor_arc_settings(playname):
         f"{setting.get('arc_words', 50)}"
     )
     return parsed or ("2:00-10:00", 50)
+
+
+def _monitor_arc_enabled(playname):
+    lettertime = getData("groupcollection", "lettertime.json")
+    setting = lettertime.get(str(playname), {})
+    if not isinstance(setting, dict):
+        return True
+    return str(setting.get("arc_words", 50)) != "0"
 
 
 def _monitor_participants(appointment):
